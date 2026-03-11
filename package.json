@@ -1,0 +1,21 @@
+{
+  "name": "vam",
+  "version": "1.0.0",
+  "description": "Vam — A signal-based reactive full stack ts framework inspired by alien signals",
+  "main": "index.js",
+  "scripts": {
+    "build": "pnpm run build --workspaces",
+    "test": "pnpm run test --workspaces",
+    "dev": "pnpm run dev --workspaces"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "packageManager": "pnpm@10.30.3",
+  "devDependencies": {
+    "@rollup/plugin-typescript": "^12.3.0",
+    "rollup": "^4.59.0",
+    "tslib": "^2.8.1",
+    "typescript": "^5.9.3"
+  }
+}
