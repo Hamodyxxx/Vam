@@ -1,12 +1,12 @@
 {
   "name": "vam",
   "version": "1.0.0",
-  "description": "Vam — A signal-based reactive full stack ts framework inspired by alien signals",
-  "main": "index.js",
+  "description": "Vam — A signal-based reactive full stack typescript framework inspired by alien signals",
+  "private": true,
   "scripts": {
-    "build": "pnpm run build --workspaces",
-    "test": "pnpm run test --workspaces",
-    "dev": "pnpm run dev --workspaces"
+    "build": "pnpm -r run build",
+    "test": "pnpm -r run test",
+    "dev": "pnpm -r run dev"
   },
   "keywords": [],
   "author": "",

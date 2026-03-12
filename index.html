@@ -1,0 +1,1515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VAM — Reactive System Visualizer</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Syne:wght@700;800&display=swap');
+
+:root {
+  --bg:#03030a;
+  --surface:#07070f;
+  --surface2:#0d0d1c;
+  --border:#131328;
+  --border2:#1c1c38;
+  --signal:#00e5ff;
+  --computed:#a78bfa;
+  --effect:#fb7185;
+  --pending:#fbbf24;
+  --dirty:#f97316;
+  --clean:#34d399;
+  --text:#c0c0e0;
+  --muted:#2e2e50;
+  --muted2:#525278;
+  --white:#eeeeff;
+}
+
+*{margin:0;padding:0;box-sizing:border-box;}
+
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:'JetBrains Mono',monospace;
+  height:100vh;
+  overflow:hidden;
+  display:flex;
+  flex-direction:column;
+}
+
+body::after{
+  content:'';
+  position:fixed;
+  inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,229,255,0.01) 3px,rgba(0,229,255,0.01) 4px);
+  pointer-events:none;
+  z-index:9999;
+}
+
+/* HEADER */
+header{
+  display:flex;
+  align-items:center;
+  gap:1rem;
+  padding:.55rem 1.2rem;
+  border-bottom:1px solid var(--border2);
+  background:var(--surface);
+  flex-shrink:0;
+}
+
+header h1{
+  font-family:'Syne',sans-serif;
+  font-size:1.3rem;
+  font-weight:800;
+  color:var(--signal);
+  text-shadow:0 0 20px rgba(0,229,255,.5);
+  letter-spacing:.06em;
+}
+
+.hdr-sub{font-size:.55rem;color:var(--muted2);letter-spacing:.2em;text-transform:uppercase;}
+
+.phase-badge{
+  margin-left:auto;
+  padding:.25rem .7rem;
+  border-radius:3px;
+  font-size:.6rem;
+  font-weight:700;
+  letter-spacing:.15em;
+  text-transform:uppercase;
+  border:1px solid;
+  transition:all .3s;
+}
+.ph-idle   {color:var(--muted2);border-color:var(--border2);}
+.ph-link   {color:var(--signal);border-color:rgba(0,229,255,.4);background:rgba(0,229,255,.06);}
+.ph-prop   {color:var(--pending);border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.06);}
+.ph-check  {color:var(--dirty);border-color:rgba(249,115,22,.4);background:rgba(249,115,22,.06);}
+.ph-update {color:var(--clean);border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.06);}
+.ph-unlink {color:var(--effect);border-color:rgba(251,113,133,.4);background:rgba(251,113,133,.06);}
+
+/* MAIN */
+.main{
+  display:grid;
+  grid-template-columns:1fr 310px;
+  flex:1;
+  overflow:hidden;
+}
+
+/* LEFT: graph on top, LL panel on bottom */
+.left-col{
+  display:grid;
+  grid-template-rows:1fr 220px;
+  overflow:hidden;
+  border-right:1px solid var(--border2);
+}
+
+/* GRAPH */
+.graph-wrap{
+  position:relative;
+  overflow:hidden;
+  border-bottom:1px solid var(--border2);
+  background:
+    radial-gradient(ellipse at 25% 40%,rgba(167,139,250,.05) 0%,transparent 55%),
+    radial-gradient(ellipse at 75% 65%,rgba(0,229,255,.04) 0%,transparent 50%);
+}
+
+#graphSvg{width:100%;height:100%;}
+
+/* LINKED LIST PANEL */
+.ll-panel{
+  background:var(--surface);
+  overflow:hidden;
+  display:flex;
+  flex-direction:column;
+}
+
+.ll-header{
+  display:flex;
+  align-items:center;
+  gap:.5rem;
+  padding:.45rem 1rem;
+  border-bottom:1px solid var(--border2);
+  flex-shrink:0;
+}
+
+.ll-header-title{font-size:.55rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted2);}
+
+.ll-tab{
+  font-size:.55rem;
+  font-family:'JetBrains Mono',monospace;
+  padding:.2rem .5rem;
+  border:1px solid var(--border2);
+  background:transparent;
+  color:var(--muted2);
+  border-radius:3px;
+  cursor:pointer;
+  letter-spacing:.05em;
+  transition:all .2s;
+}
+.ll-tab.active{color:var(--signal);border-color:rgba(0,229,255,.4);background:rgba(0,229,255,.06);}
+
+.ll-content{
+  flex:1;
+  overflow:auto;
+  padding:.6rem 1rem;
+}
+
+/* Linked list visual */
+.ll-list-wrap{
+  display:flex;
+  flex-direction:column;
+  gap:.5rem;
+}
+
+.ll-row{
+  display:flex;
+  align-items:center;
+  gap:0;
+  min-height:40px;
+  position:relative;
+}
+
+.ll-row-label{
+  font-size:.58rem;
+  color:var(--muted2);
+  width:88px;
+  flex-shrink:0;
+}
+.ll-row-label span{
+  display:block;
+  font-size:.48rem;
+  color:var(--muted);
+  margin-top:1px;
+}
+
+.ll-chain{
+  display:flex;
+  align-items:center;
+  gap:0;
+  flex-wrap:nowrap;
+  position:relative;
+}
+
+/* Each link node in the chain */
+.ll-link-node{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  position:relative;
+}
+
+.ll-link-box{
+  border:1px solid;
+  border-radius:5px;
+  padding:.18rem .45rem;
+  font-size:.58rem;
+  font-weight:700;
+  white-space:nowrap;
+  transition:all .35s ease;
+  cursor:default;
+  position:relative;
+}
+
+/* pointer labels under each box */
+.ll-ptr-row{
+  display:flex;
+  gap:2px;
+  margin-top:2px;
+}
+
+.ll-ptr{
+  font-size:.42rem;
+  padding:.08rem .25rem;
+  border-radius:2px;
+  border:1px solid;
+  white-space:nowrap;
+  transition:all .3s;
+}
+
+.ptr-prev{color:#6ee7b7;border-color:rgba(110,231,183,.3);background:rgba(110,231,183,.05);}
+.ptr-next{color:#93c5fd;border-color:rgba(147,197,253,.3);background:rgba(147,197,253,.05);}
+.ptr-null{color:var(--muted);border-color:var(--muted);opacity:.4;}
+
+/* connector arrows between boxes */
+.ll-connector{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  padding:0 2px;
+  gap:1px;
+}
+
+.ll-arrow-line{
+  font-size:.75rem;
+  line-height:1;
+  color:var(--muted2);
+  transition:color .3s;
+}
+
+.ll-arrow-label{
+  font-size:.4rem;
+  color:var(--muted);
+  letter-spacing:.03em;
+}
+
+/* Highlighted states */
+.ll-link-box.sig{color:var(--signal);border-color:rgba(0,229,255,.35);background:rgba(0,229,255,.07);}
+.ll-link-box.cmp{color:var(--computed);border-color:rgba(167,139,250,.35);background:rgba(167,139,250,.07);}
+.ll-link-box.eff{color:var(--effect);border-color:rgba(251,113,133,.35);background:rgba(251,113,133,.07);}
+
+.ll-link-box.hl-add{animation:boxAdd .5s ease;}
+.ll-link-box.hl-remove{animation:boxRem .5s ease forwards;}
+.ll-link-box.hl-cursor{box-shadow:0 0 0 2px var(--signal),0 0 8px rgba(0,229,255,.4);}
+.ll-link-box.hl-active{box-shadow:0 0 0 1px var(--pending),0 0 6px rgba(251,191,36,.4);}
+
+@keyframes boxAdd{
+  0%{transform:scale(0) translateY(-4px);opacity:0;}
+  70%{transform:scale(1.08);}
+  100%{transform:scale(1);opacity:1;}
+}
+@keyframes boxRem{
+  0%{transform:scale(1);opacity:1;}
+  100%{transform:scale(0);opacity:0;width:0;padding:0;border-width:0;margin:0;}
+}
+
+.ll-connector.hl .ll-arrow-line{color:var(--signal);}
+
+.ll-null{
+  font-size:.55rem;
+  color:var(--muted);
+  font-style:italic;
+  padding:.1rem .3rem;
+}
+
+/* HEAD / TAIL badges */
+.ll-badge{
+  position:absolute;
+  top:-14px;
+  font-size:.4rem;
+  font-weight:700;
+  letter-spacing:.08em;
+  padding:.05rem .25rem;
+  border-radius:2px;
+  text-transform:uppercase;
+}
+.badge-head{color:var(--signal);background:rgba(0,229,255,.12);left:0;}
+.badge-tail{color:var(--pending);background:rgba(251,191,36,.1);}
+
+/* RIGHT PANEL */
+.right-panel{
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+  background:var(--surface);
+}
+
+/* Node builder */
+.node-builder{
+  padding:.7rem 1rem;
+  border-bottom:1px solid var(--border2);
+  flex-shrink:0;
+}
+
+.nb-title{font-size:.55rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted2);margin-bottom:.5rem;}
+
+.nb-tabs{display:flex;gap:.3rem;margin-bottom:.5rem;}
+
+.nb-tab{
+  font-family:'JetBrains Mono',monospace;
+  font-size:.55rem;
+  font-weight:700;
+  padding:.25rem .5rem;
+  border:1px solid var(--border2);
+  background:transparent;
+  color:var(--muted2);
+  border-radius:3px;
+  cursor:pointer;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+  transition:all .2s;
+}
+.nb-tab.t-sig.active{color:var(--signal);border-color:rgba(0,229,255,.4);background:rgba(0,229,255,.07);}
+.nb-tab.t-cmp.active{color:var(--computed);border-color:rgba(167,139,250,.4);background:rgba(167,139,250,.07);}
+.nb-tab.t-eff.active{color:var(--effect);border-color:rgba(251,113,133,.4);background:rgba(251,113,133,.07);}
+
+.nb-form{display:flex;flex-direction:column;gap:.4rem;}
+
+.nb-row{display:flex;align-items:center;gap:.4rem;}
+.nb-label{font-size:.55rem;color:var(--muted2);width:48px;flex-shrink:0;}
+
+input[type=text],input[type=number],select{
+  font-family:'JetBrains Mono',monospace;
+  font-size:.62rem;
+  background:var(--surface2);
+  border:1px solid var(--border2);
+  color:var(--white);
+  padding:.28rem .5rem;
+  border-radius:3px;
+  outline:none;
+  transition:border-color .2s;
+}
+input[type=text]:focus,input[type=number]:focus,select:focus{border-color:var(--signal);}
+input[type=text]{width:80px;}
+input[type=number]{width:60px;}
+select{color:var(--text);}
+select option{background:#111;}
+
+.nb-multi{
+  display:flex;
+  flex-wrap:wrap;
+  gap:.3rem;
+  max-height:52px;
+  overflow-y:auto;
+}
+
+.nb-check{
+  display:flex;
+  align-items:center;
+  gap:.25rem;
+  font-size:.55rem;
+  color:var(--text);
+  cursor:pointer;
+}
+
+input[type=checkbox]{accent-color:var(--signal);width:10px;height:10px;}
+
+button{
+  font-family:'JetBrains Mono',monospace;
+  font-size:.58rem;
+  font-weight:700;
+  letter-spacing:.08em;
+  padding:.3rem .65rem;
+  border:1px solid;
+  background:transparent;
+  cursor:pointer;
+  text-transform:uppercase;
+  border-radius:3px;
+  transition:all .2s;
+}
+.btn-add{color:var(--clean);border-color:rgba(52,211,153,.35);}
+.btn-add:hover{background:rgba(52,211,153,.1);}
+.btn-run{color:var(--signal);border-color:rgba(0,229,255,.35);}
+.btn-run:hover{background:rgba(0,229,255,.1);box-shadow:0 0 10px rgba(0,229,255,.2);}
+.btn-step{color:var(--pending);border-color:rgba(251,191,36,.35);}
+.btn-step:hover{background:rgba(251,191,36,.1);}
+.btn-auto{color:var(--computed);border-color:rgba(167,139,250,.35);}
+.btn-auto:hover{background:rgba(167,139,250,.1);}
+.btn-reset{color:var(--muted2);border-color:var(--border2);}
+.btn-reset:hover{color:var(--text);border-color:var(--muted2);}
+.btn-del{color:var(--effect);border-color:rgba(251,113,133,.3);font-size:.5rem;padding:.15rem .35rem;}
+.btn-del:hover{background:rgba(251,113,133,.1);}
+button:disabled{opacity:.2;cursor:not-allowed;}
+
+/* Playback controls */
+.play-bar{
+  padding:.6rem 1rem;
+  border-bottom:1px solid var(--border2);
+  flex-shrink:0;
+  display:flex;
+  flex-direction:column;
+  gap:.4rem;
+}
+
+.play-btns{display:flex;gap:.4rem;}
+
+/* Step card */
+.step-card{
+  padding:.7rem 1rem;
+  border-bottom:1px solid var(--border2);
+  flex-shrink:0;
+  min-height:88px;
+}
+.step-card-title{font-size:.5rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted2);margin-bottom:.3rem;}
+.step-code{font-size:.62rem;color:var(--signal);margin-bottom:.3rem;}
+.step-desc{font-size:.58rem;color:var(--text);line-height:1.6;}
+
+/* State table */
+.state-table{
+  padding:.5rem 1rem;
+  border-bottom:1px solid var(--border2);
+  flex-shrink:0;
+  max-height:140px;
+  overflow-y:auto;
+}
+.st-hdr{font-size:.5rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted2);margin-bottom:.3rem;}
+.st-row{
+  display:flex;
+  align-items:center;
+  gap:.3rem;
+  padding:.18rem 0;
+  border-bottom:1px solid var(--border);
+  font-size:.55rem;
+}
+.st-row:last-child{border-bottom:none;}
+.st-name{color:var(--muted2);width:64px;flex-shrink:0;}
+.st-val{color:var(--signal);width:28px;flex-shrink:0;}
+
+.fpill{
+  padding:.08rem .28rem;
+  border-radius:2px;
+  font-size:.48rem;
+  font-weight:700;
+  letter-spacing:.05em;
+  border:1px solid transparent;
+}
+.fp-none    {color:var(--muted2);border-color:var(--border2);}
+.fp-mutable {color:var(--computed);border-color:rgba(167,139,250,.3);background:rgba(167,139,250,.07);}
+.fp-watching{color:var(--signal);border-color:rgba(0,229,255,.3);background:rgba(0,229,255,.07);}
+.fp-pending {color:var(--pending);border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.07);}
+.fp-dirty   {color:var(--dirty);border-color:rgba(249,115,22,.4);background:rgba(249,115,22,.07);}
+
+/* Node list */
+.node-list-wrap{
+  flex:1;
+  overflow-y:auto;
+  padding:.5rem 1rem;
+}
+.nl-title{font-size:.5rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted2);margin-bottom:.4rem;}
+.nl-item{
+  display:flex;
+  align-items:center;
+  gap:.4rem;
+  padding:.25rem 0;
+  border-bottom:1px solid var(--border);
+  font-size:.58rem;
+}
+.nl-item:last-child{border-bottom:none;}
+.nl-dot{width:7px;height:7px;border-radius:2px;flex-shrink:0;}
+.nl-name{flex:1;}
+
+/* Tooltip */
+#tt{
+  position:fixed;
+  background:var(--surface2);
+  border:1px solid var(--border2);
+  padding:.5rem .7rem;
+  font-size:.58rem;
+  line-height:1.7;
+  border-radius:5px;
+  pointer-events:none;
+  opacity:0;
+  transition:opacity .15s;
+  z-index:1000;
+  max-width:200px;
+  color:var(--text);
+}
+#tt.show{opacity:1;}
+#tt strong{color:var(--signal);display:block;}
+
+/* Log */
+.log-wrap{display:none;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>VAM</h1>
+  <span class="hdr-sub">Reactive System · Pointer Visualizer</span>
+  <div class="phase-badge ph-idle" id="phaseBadge">IDLE</div>
+</header>
+
+<div class="main">
+
+  <!-- LEFT -->
+  <div class="left-col">
+
+    <!-- GRAPH -->
+    <div class="graph-wrap">
+      <svg id="graphSvg"></svg>
+    </div>
+
+    <!-- LINKED LIST PANEL -->
+    <div class="ll-panel">
+      <div class="ll-header">
+        <span class="ll-header-title">Linked Lists</span>
+        <button class="ll-tab active" onclick="setLLTab('subs')" id="tab-subs">subs lists</button>
+        <button class="ll-tab" onclick="setLLTab('deps')" id="tab-deps">deps lists</button>
+        <button class="ll-tab" onclick="setLLTab('both')" id="tab-both">both</button>
+      </div>
+      <div class="ll-content">
+        <div class="ll-list-wrap" id="llContent"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT -->
+  <div class="right-panel">
+
+    <!-- NODE BUILDER -->
+    <div class="node-builder">
+      <div class="nb-title">Add Node</div>
+      <div class="nb-tabs">
+        <button class="nb-tab t-sig active" onclick="setNbTab('signal')" id="nbt-signal">Signal</button>
+        <button class="nb-tab t-cmp" onclick="setNbTab('computed')" id="nbt-computed">Computed</button>
+        <button class="nb-tab t-eff" onclick="setNbTab('effect')" id="nbt-effect">Effect</button>
+      </div>
+      <div class="nb-form" id="nbForm"></div>
+    </div>
+
+    <!-- PLAYBACK -->
+    <div class="play-bar">
+      <div class="play-btns">
+        <button class="btn-run" onclick="startRun()" id="btnRun">▶ Run</button>
+        <button class="btn-step" onclick="doStep()" id="btnStep" disabled>→ Step</button>
+        <button class="btn-auto" onclick="toggleAuto()" id="btnAuto" disabled>⏵ Auto</button>
+        <button class="btn-reset" onclick="resetAll()">↺ Reset</button>
+      </div>
+    </div>
+
+    <!-- STEP CARD -->
+    <div class="step-card">
+      <div class="step-card-title">Current Step</div>
+      <div class="step-code" id="stepCode">—</div>
+      <div class="step-desc" id="stepDesc">Add nodes, connect them, then press ▶ Run.</div>
+    </div>
+
+    <!-- STATE TABLE -->
+    <div class="state-table">
+      <div class="st-hdr">Node States</div>
+      <div id="stateTable"></div>
+    </div>
+
+    <!-- NODE LIST -->
+    <div class="node-list-wrap">
+      <div class="nl-title">Nodes  <span style="color:var(--muted2);font-size:.45rem;">(hover graph to inspect)</span></div>
+      <div id="nodeList"></div>
+    </div>
+
+  </div>
+</div>
+
+<div id="tt"></div>
+
+<script>
+// ═══════════════════════════════════════════
+// FLAGS
+// ═══════════════════════════════════════════
+const F={None:0,Mutable:1,Watching:2,Dirty:16,Pending:32};
+
+function flagList(f){
+  const a=[];
+  if(f&F.Mutable)  a.push('Mutable');
+  if(f&F.Watching) a.push('Watching');
+  if(f&F.Dirty)    a.push('Dirty');
+  if(f&F.Pending)  a.push('Pending');
+  if(!a.length)    a.push('None');
+  return a;
+}
+
+const COLORS={signal:'#00e5ff',computed:'#a78bfa',effect:'#fb7185'};
+
+// ═══════════════════════════════════════════
+// SYSTEM STATE
+// ═══════════════════════════════════════════
+let SYS={
+  nodes:{},        // id → node
+  links:[],        // {dep,sub,version,id}
+  hlNodes:{},      // id → 'dirty'|'pending'|'active'|'running'|'clean'
+  hlLinks:new Set(),
+  steps:[],
+  stepIdx:0,
+  autoTimer:null,
+  llTab:'subs',
+  nbTab:'signal',
+  nodeCounter:0,
+};
+
+function mkNode(id,type,label,value=null){
+  return{
+    id,type,label,
+    value,
+    pendingValue:undefined,
+    flags:type==='signal'?F.Mutable:type==='computed'?F.Mutable:F.Watching,
+    expr:'',        // for computed
+    depIds:[],      // what this node reads (for computed/effect)
+    subLinks:[],    // link objects where this is dep
+    depLinks:[],    // link objects where this is sub
+  };
+}
+
+function mkLink(depId,subId,ver=0){
+  return{dep:depId,sub:subId,version:ver,id:`${depId}→${subId}`};
+}
+
+function addLink(depId,subId,ver=0){
+  // skip if already exists
+  if(SYS.links.find(l=>l.dep===depId&&l.sub===subId)) return;
+  const lnk=mkLink(depId,subId,ver);
+  SYS.links.push(lnk);
+  SYS.nodes[depId].subLinks.push(lnk);
+  SYS.nodes[subId].depLinks.push(lnk);
+  return lnk;
+}
+
+function removeLink(depId,subId){
+  SYS.links=SYS.links.filter(l=>!(l.dep===depId&&l.sub===subId));
+  SYS.nodes[depId].subLinks=SYS.nodes[depId].subLinks.filter(l=>l.sub!==subId);
+  SYS.nodes[subId].depLinks=SYS.nodes[subId].depLinks.filter(l=>l.dep!==depId);
+}
+
+function initDefault(){
+  SYS.nodes={};SYS.links=[];SYS.nodeCounter=0;
+  SYS.hlNodes={};SYS.hlLinks=new Set();
+  SYS.steps=[];SYS.stepIdx=0;
+  if(SYS.autoTimer){clearInterval(SYS.autoTimer);SYS.autoTimer=null;}
+
+  // default graph
+  addNode('signal','sigA',1);
+  addNode('signal','sigB',2);
+  addNode('computed','compA',null,'sigA + sigB',['sigA','sigB']);
+  addNode('computed','compB',null,'compA * 2',['compA']);
+  addNode('effect','eff1',null,'',['compB']);
+  addNode('effect','eff2',null,'',['compB','sigA']);
+
+  computeValues();
+}
+
+function addNode(type,label,value=null,expr='',depIds=[]){
+  const id='n'+(++SYS.nodeCounter);
+  // use label as id for readability if given
+  const nodeId=label.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
+  const node=mkNode(nodeId,type,label,value);
+  node.expr=expr;
+  node.depIds=depIds;
+  SYS.nodes[nodeId]=node;
+  // wire links based on depIds
+  for(const depId of depIds){
+    if(SYS.nodes[depId]) addLink(depId,nodeId);
+  }
+  return nodeId;
+}
+
+function computeValues(){
+  const order=topoOrder();
+  for(const id of order){
+    const n=SYS.nodes[id];
+    if(n.type==='computed'&&n.expr){
+      try{
+        // build lookup by both id and label
+        const ctx={};
+        for(const[k,v] of Object.entries(SYS.nodes)){
+          ctx[k]=v.value??0;
+          // label as key too (only if valid identifier)
+          if(/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(v.label)) ctx[v.label]=v.value??0;
+        }
+        n.value=evalExpr(n.expr,ctx);
+      }catch(e){n.value='err';}
+    }
+  }
+}
+
+function evalExpr(expr,ctx){
+  // only pass valid JS identifier keys to avoid Function() blowing up
+  const safeCtx={};
+  for(const[k,v] of Object.entries(ctx)){
+    if(/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(k)) safeCtx[k]=v;
+  }
+  const keys=Object.keys(safeCtx);
+  const vals=Object.values(safeCtx);
+  try{
+    return new Function(...keys,`return (${expr})`)(...vals);
+  }catch(e){
+    return 'err';
+  }
+}
+
+function topoOrder(){
+  const visited=new Set(),order=[];
+  function visit(id){
+    if(visited.has(id))return;
+    visited.add(id);
+    const n=SYS.nodes[id];
+    if(!n)return;
+    for(const l of n.depLinks){
+      if(SYS.nodes[l.dep]) visit(l.dep);
+    }
+    order.push(id);
+  }
+  for(const id of Object.keys(SYS.nodes)) visit(id);
+  return order;
+}
+
+// ═══════════════════════════════════════════
+// NODE BUILDER UI
+// ═══════════════════════════════════════════
+let nbTab='signal';
+
+function setNbTab(t){
+  nbTab=t;
+  document.querySelectorAll('.nb-tab').forEach(b=>b.classList.remove('active'));
+  document.getElementById('nbt-'+t).classList.add('active');
+  renderNbForm();
+}
+
+function renderNbForm(){
+  const f=document.getElementById('nbForm');
+  const nonEffects=Object.values(SYS.nodes).filter(n=>n.type!=='effect');
+  const allNodes=Object.values(SYS.nodes);
+
+  if(nbTab==='signal'){
+    f.innerHTML=`
+      <div class="nb-row">
+        <span class="nb-label">name</span>
+        <input type="text" id="nb-name" placeholder="sigC" maxlength="12">
+        <span class="nb-label" style="width:36px">value</span>
+        <input type="number" id="nb-val" value="0">
+        <button class="btn-add" onclick="nbAddSignal()">+ Add</button>
+      </div>`;
+  } else if(nbTab==='computed'){
+    const opts=nonEffects.map(n=>`
+      <label class="nb-check">
+        <input type="checkbox" value="${n.id}" id="nbc-${n.id}">
+        <span style="color:${COLORS[n.type]}">${n.label}</span>
+      </label>`).join('');
+    f.innerHTML=`
+      <div class="nb-row">
+        <span class="nb-label">name</span>
+        <input type="text" id="nb-name" placeholder="compC" maxlength="12">
+      </div>
+      <div class="nb-row">
+        <span class="nb-label">expr</span>
+        <input type="text" id="nb-expr" placeholder="sigA + sigB" style="width:140px">
+      </div>
+      <div class="nb-row" style="align-items:flex-start">
+        <span class="nb-label">reads</span>
+        <div class="nb-multi">${opts||'<span style="font-size:.55rem;color:var(--muted2)">no nodes yet</span>'}</div>
+      </div>
+      <div class="nb-row">
+        <button class="btn-add" onclick="nbAddComputed()">+ Add</button>
+      </div>`;
+  } else {
+    const opts=allNodes.filter(n=>n.type!=='effect').map(n=>`
+      <label class="nb-check">
+        <input type="checkbox" value="${n.id}" id="nbc-${n.id}">
+        <span style="color:${COLORS[n.type]}">${n.label}</span>
+      </label>`).join('');
+    f.innerHTML=`
+      <div class="nb-row">
+        <span class="nb-label">name</span>
+        <input type="text" id="nb-name" placeholder="eff2" maxlength="12">
+      </div>
+      <div class="nb-row" style="align-items:flex-start">
+        <span class="nb-label">watches</span>
+        <div class="nb-multi">${opts||'<span style="font-size:.55rem;color:var(--muted2)">no nodes yet</span>'}</div>
+      </div>
+      <div class="nb-row">
+        <button class="btn-add" onclick="nbAddEffect()">+ Add</button>
+      </div>`;
+  }
+}
+
+function getChecked(){
+  return [...document.querySelectorAll('.nb-multi input[type=checkbox]:checked')].map(c=>c.value);
+}
+
+function nbAddSignal(){
+  const name=document.getElementById('nb-name').value.trim()||'sig'+Date.now();
+  const val=parseFloat(document.getElementById('nb-val').value)||0;
+  addNode('signal',name,val);
+  computeValues();
+  refreshAll();
+  renderNbForm();
+  showStep('link',`signal('${name}',${val})`,`New signal <b>${name}</b> created with value <b>${val}</b>.\nNo subs yet — nothing is watching it.`,{},{});
+}
+
+function nbAddComputed(){
+  const name=document.getElementById('nb-name').value.trim()||'comp'+Date.now();
+  const expr=document.getElementById('nb-expr').value.trim()||'0';
+  const deps=getChecked();
+  const id=addNode('computed',name,null,expr,deps);
+  computeValues();
+  const newLinks=deps.map(d=>({dep:d,sub:id}));
+  refreshAll();
+  renderNbForm();
+  showStep('link',`computed('${name}', () => ${expr})`,`New computed <b>${name}</b> created.\n<b>link()</b> called for each dep: ${deps.join(', ') || 'none'}.\nAdded to the subs linked list of each dep.`,{nodes:{[id]:'active'}},{linkIds:newLinks.map(l=>`${l.dep}→${id}`)});
+}
+
+function nbAddEffect(){
+  const name=document.getElementById('nb-name').value.trim()||'eff'+Date.now();
+  const deps=getChecked();
+  const id=addNode('effect',name,null,'',deps);
+  computeValues();
+  const newLinks=deps.map(d=>({dep:d,sub:id}));
+  refreshAll();
+  renderNbForm();
+  showStep('link',`effect(() => { /* reads ${deps.join(', ')} */ })`,`New effect <b>${name}</b> runs for the first time.\n<b>link()</b> called for each dep it reads: ${deps.join(', ')||'none'}.\nEach dep's subs list gains a new Link node.`,{nodes:{[id]:'active'}},{linkIds:newLinks.map(l=>`${l.dep}→${id}`)});
+}
+
+// ═══════════════════════════════════════════
+// STEP SYSTEM
+// ═══════════════════════════════════════════
+function showStep(phase,code,desc,hlNodes={},llHint={}){
+  SYS.hlNodes = hlNodes.nodes || {};
+  const rawLinks = llHint.linkIds || [];
+  SYS.hlLinks = new Set(Array.isArray(rawLinks) ? rawLinks : []);
+
+  const badge=document.getElementById('phaseBadge');
+  const phMap={idle:'ph-idle',link:'ph-link',prop:'ph-prop',check:'ph-check',update:'ph-update',unlink:'ph-unlink'};
+  const phLabel={idle:'IDLE',link:'LINK',prop:'PROPAGATE',check:'CHECK DIRTY',update:'UPDATE',unlink:'UNLINK'};
+  badge.className='phase-badge '+(phMap[phase]||'ph-idle');
+  badge.textContent=phLabel[phase]||phase.toUpperCase();
+
+  document.getElementById('stepCode').textContent=code;
+  document.getElementById('stepDesc').innerHTML=desc.replace(/\n/g,'<br>').replace(/<b>(.*?)<\/b>/g,'<b style="color:var(--signal)">$1</b>');
+
+  renderGraph();
+  renderLL();
+  renderStateTable();
+}
+
+function buildSteps(changedIds){
+  const steps=[];
+
+  function s(phase,code,desc,hlN={},hlL=[],action=null){
+    steps.push({phase,code,desc,hlN,hlL,action});
+  }
+
+  // Phase 1: signal dirty
+  for(const id of changedIds){
+    const n=SYS.nodes[id];
+    s('prop',
+      `${n.label}(newValue)`,
+      `Signal <b>${n.label}</b> receives new value.\nFlags set to <b>Mutable | Dirty</b>.\nAbout to call <b>propagate(${n.label}.subs)</b>.`,
+      {[id]:'dirty'},[],
+      ()=>{n.flags=F.Mutable|F.Dirty;}
+    );
+  }
+
+  // Phase 2: propagate BFS
+  s('prop','propagate(subs)',
+    `<b>propagate()</b> starts walking the subscriber linked list.\nFor each sub: Computed → mark <b>Pending</b>, Effect → mark <b>Dirty</b> + notify().\nTraversal is iterative using an internal stack.`,
+    {},{},null);
+
+  const toVisit=[...changedIds];
+  const visited=new Set();
+  while(toVisit.length){
+    const nodeId=toVisit.shift();
+    const node=SYS.nodes[nodeId];
+    for(const lnk of node.subLinks){
+      const subId=lnk.sub;
+      if(visited.has(subId))continue;
+      visited.add(subId);
+      const sub=SYS.nodes[subId];
+      const isEff=sub.type==='effect';
+      const hlIds=node.subLinks.map(l=>l.id);
+      s('prop',
+        isEff?`effect.flags |= Dirty\nnotify(${sub.label})`:`computed.flags |= Pending`,
+        isEff
+          ?`Traversing <b>${node.label}.subs</b> linked list.\nFound <b>${sub.label}</b> (Effect/Watching).\nMark <b>Dirty</b> → call <b>notify()</b> to schedule re-run.`
+          :`Traversing <b>${node.label}.subs</b> linked list.\nFound <b>${sub.label}</b> (Computed/Mutable).\nMark <b>Pending</b> — lazy, won't recompute until read.\nNow recurse into ${sub.label}.subs.`,
+        {[subId]:isEff?'dirty':'pending'},
+        hlIds,
+        ()=>{sub.flags=isEff?(F.Watching|F.Dirty):(F.Mutable|F.Pending);}
+      );
+      if(!isEff)toVisit.push(subId);
+    }
+  }
+
+  // Phase 3: checkDirty
+  s('check','checkDirty(effect.deps, effect)',
+    `<b>checkDirty()</b> runs before each effect re-runs.\nIt walks UP the deps linked list to confirm something actually changed.\nReturns true only if a dep was genuinely updated.`,
+    {},{},null);
+
+  // snapshot all effects that will be affected (visited set contains their dep ids)
+  const affectedEffects=Object.values(SYS.nodes).filter(n=>
+    n.type==='effect' &&
+    n.depLinks.some(l=>visited.has(l.dep)||changedIds.includes(l.dep))
+  );
+
+  for(const eff of affectedEffects){
+    for(const lnk of eff.depLinks){
+      const dep=SYS.nodes[lnk.dep];
+      if(!dep) continue;
+      s('check',
+        `dep=${dep.label}`,
+        `<b>${eff.label}</b> checks dep <b>${dep.label}</b> in its deps linked list.\nThe depsTail cursor walks forward via nextDep pointer.\n${visited.has(dep.id)?`<b>${dep.label}</b> was marked Pending → recurse into its deps to confirm.`:changedIds.includes(dep.id)?`<b>${dep.label}</b> is Dirty (changed signal) → confirmed dirty!`:`<b>${dep.label}</b> is clean → skip.`}`,
+        {[eff.id]:'checking',[dep.id]:'active'},
+        [lnk.id],
+        null
+      );
+    }
+  }
+
+  // Phase 4: update computeds
+  s('update','update(computed)',
+    `<b>update()</b> recomputes each affected computed.\nRuns its getter — deps are re-read — <b>link()</b> refreshes pointers.\nIf output unchanged → return false → downstream effects skip.`,
+    {},{},null);
+
+  // snapshot computed ids that are in the propagation path
+  const affectedComputedIds=topoOrder().filter(id=>{
+    const n=SYS.nodes[id];
+    return n.type==='computed' && (
+      n.depLinks.some(l=>changedIds.includes(l.dep)||visited.has(l.dep))
+    );
+  });
+
+  for(const cId of affectedComputedIds){
+    const c=SYS.nodes[cId];
+    const oldVal=c.value;
+    s('update',
+      `update(${c.label}): ${oldVal} → ?`,
+      `Recomputing <b>${c.label}</b>.\nExpr: <b>${c.expr||'—'}</b>\nOld value: ${oldVal}\nGetter re-runs — each dep is re-read — <b>link()</b> called to refresh depsTail cursor.`,
+      {[cId]:'updating'},
+      c.depLinks.map(l=>l.id),
+      ()=>{
+        const prevVal=c.value;
+        computeValues();
+        c.flags=F.Mutable;
+        if(c.value===prevVal){
+          // value unchanged — downstream effects can skip
+          for(const sl of c.subLinks){
+            const sub=SYS.nodes[sl.sub];
+            if(sub?.type==='effect') sub.flags=F.Watching;
+          }
+        }
+      }
+    );
+  }
+
+  // Phase 5: purgeDeps / unlink
+  s('unlink','purgeDeps(sub)',
+    `After each run, <b>purgeDeps()</b> removes stale links.\nLinks after the <b>depsTail cursor</b> were NOT read this run.\n<b>unlink()</b> removes them from both the dep's subs list AND the sub's deps list.\nPointers are rewired: prevDep.nextDep = nextDep, nextSub.prevSub = prevSub.`,
+    {},{},null);
+
+  // Phase 6: effects run
+  for(const eff of affectedEffects){
+    s('update',
+      `run(${eff.label})`,
+      `<b>${eff.label}</b> confirmed dirty — re-runs its function.\nAs it reads deps, <b>link()</b> is called refreshing the deps linked list.\nAfter run: <b>purgeDeps()</b> cleans stale entries.`,
+      {[eff.id]:'running'},
+      eff.depLinks.map(l=>l.id),
+      ()=>{eff.flags=F.Watching;}
+    );
+  }
+
+  // Phase 7: cleanup signals
+  for(const id of changedIds){
+    const sig=SYS.nodes[id];
+    s('update',
+      `${sig.label}.currentValue = pendingValue`,
+      `Signal <b>${sig.label}</b> commits its pending value.\nFlags reset to <b>Mutable</b> only — clean state.\nCycle complete.`,
+      {[id]:'clean'},
+      [],
+      ()=>{
+        if(sig.pendingValue!==undefined){sig.value=sig.pendingValue;sig.pendingValue=undefined;}
+        sig.flags=F.Mutable;
+      }
+    );
+  }
+
+  s('idle','// cycle complete ✓',
+    `All nodes clean. Effects have re-run. Computed values updated.\nThe reactive graph is consistent.`,
+    {},{},null);
+
+  return steps;
+}
+
+// ═══════════════════════════════════════════
+// PLAYBACK
+// ═══════════════════════════════════════════
+function doStep(){
+  if(SYS.stepIdx>=SYS.steps.length){
+    document.getElementById('btnStep').disabled=true;
+    document.getElementById('btnAuto').disabled=true;
+    return;
+  }
+  const step=SYS.steps[SYS.stepIdx++];
+  if(step.action) step.action();
+  // always convert hlL to a Set — steps store it as array for simplicity
+  SYS.hlNodes = step.hlN || {};
+  SYS.hlLinks = new Set(Array.isArray(step.hlL) ? step.hlL : []);
+  showStepUI(step);
+  if(SYS.stepIdx>=SYS.steps.length){
+    document.getElementById('btnStep').disabled=true;
+    document.getElementById('btnAuto').disabled=true;
+    if(SYS.autoTimer){clearInterval(SYS.autoTimer);SYS.autoTimer=null;document.getElementById('btnAuto').textContent='⏵ Auto';}
+  }
+}
+
+function showStepUI(step){
+  const badge=document.getElementById('phaseBadge');
+  const phMap={idle:'ph-idle',link:'ph-link',prop:'ph-prop',check:'ph-check',update:'ph-update',unlink:'ph-unlink'};
+  const phLabel={idle:'IDLE',link:'LINK',prop:'PROPAGATE',check:'CHECK DIRTY',update:'UPDATE',unlink:'UNLINK'};
+  badge.className='phase-badge '+(phMap[step.phase]||'ph-idle');
+  badge.textContent=phLabel[step.phase]||step.phase.toUpperCase();
+  document.getElementById('stepCode').textContent=step.code;
+  document.getElementById('stepDesc').innerHTML=step.desc.replace(/\n/g,'<br>').replace(/<b>(.*?)<\/b>/g,'<b style="color:var(--signal)">$1</b>');
+  // ensure hlLinks is always a Set before any render
+  SYS.hlLinks = new Set(Array.isArray(step.hlL) ? step.hlL : []);
+  SYS.hlNodes = step.hlN || {};
+  renderGraph();renderLL();renderStateTable();
+}
+
+function startRun(){
+  const changed=Object.values(SYS.nodes)
+    .filter(n=>n.type==='signal'&&n.pendingValue!==undefined&&n.pendingValue!==n.value)
+    .map(n=>n.id);
+  if(!changed.length){
+    document.getElementById('stepDesc').textContent='No signal changes detected. Update a signal value in the state table or node list first.';
+    return;
+  }
+  SYS.steps=buildSteps(changed);
+  SYS.stepIdx=0;
+  document.getElementById('btnStep').disabled=false;
+  document.getElementById('btnAuto').disabled=false;
+  showStepUI(SYS.steps[0]);
+}
+
+function toggleAuto(){
+  if(SYS.autoTimer){
+    clearInterval(SYS.autoTimer);SYS.autoTimer=null;
+    document.getElementById('btnAuto').textContent='⏵ Auto';
+    return;
+  }
+  document.getElementById('btnAuto').textContent='⏸ Pause';
+  SYS.autoTimer=setInterval(()=>{
+    if(SYS.stepIdx>=SYS.steps.length){
+      clearInterval(SYS.autoTimer);SYS.autoTimer=null;
+      document.getElementById('btnAuto').textContent='⏵ Auto';
+      return;
+    }
+    doStep();
+  },850);
+}
+
+function resetAll(){
+  if(SYS.autoTimer){clearInterval(SYS.autoTimer);SYS.autoTimer=null;}
+  document.getElementById('btnStep').disabled=true;
+  document.getElementById('btnAuto').disabled=true;
+  document.getElementById('btnAuto').textContent='⏵ Auto';
+  document.getElementById('phaseBadge').className='phase-badge ph-idle';
+  document.getElementById('phaseBadge').textContent='IDLE';
+  document.getElementById('stepCode').textContent='—';
+  document.getElementById('stepDesc').textContent='Add nodes, connect them, then press ▶ Run.';
+  initDefault();
+  refreshAll();
+}
+
+// ═══════════════════════════════════════════
+// GRAPH RENDERING (SVG)
+// ═══════════════════════════════════════════
+const NW=118,NH=56;
+
+function getPositions(nodes,W,H){
+  const ids=Object.keys(nodes);
+  const byType={signal:[],computed:[],effect:[]};
+  for(const id of ids) byType[nodes[id].type].push(id);
+
+  const pos={};
+  const cols=Math.max(byType.signal.length,byType.computed.length,byType.effect.length,1);
+  const rowY={signal:40,computed:160,effect:280};
+
+  for(const [type,list] of Object.entries(byType)){
+    const total=list.length;
+    const spacing=Math.min(160,(W-80)/Math.max(total,1));
+    const startX=(W-(total-1)*spacing-NW)/2;
+    list.forEach((id,i)=>{
+      pos[id]={x:startX+i*spacing,y:rowY[type]};
+    });
+  }
+  return pos;
+}
+
+function renderGraph(){
+  const svg=document.getElementById('graphSvg');
+  const R=svg.getBoundingClientRect();
+  const W=R.width||600,H=R.height||400;
+  const pos=getPositions(SYS.nodes,W,H);
+  const hl=SYS.hlNodes||{};
+  const hlL=SYS.hlLinks||new Set();
+
+  svg.innerHTML=`<defs>
+    <marker id="a0" markerWidth="7" markerHeight="5" refX="7" refY="2.5" orient="auto">
+      <polygon points="0 0,7 2.5,0 5" fill="rgba(255,255,255,0.1)"/>
+    </marker>
+    <marker id="a1" markerWidth="7" markerHeight="5" refX="7" refY="2.5" orient="auto">
+      <polygon points="0 0,7 2.5,0 5" fill="#00e5ff"/>
+    </marker>
+    <marker id="a2" markerWidth="7" markerHeight="5" refX="7" refY="2.5" orient="auto">
+      <polygon points="0 0,7 2.5,0 5" fill="#fbbf24"/>
+    </marker>
+    <filter id="gl"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="gls"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <style>@keyframes dash2{to{stroke-dashoffset:-8}}</style>
+  </defs>`;
+
+  // edges
+  for(const lnk of SYS.links){
+    const fp=pos[lnk.dep],tp=pos[lnk.sub];
+    if(!fp||!tp)continue;
+    const x1=fp.x+NW/2,y1=fp.y+NH;
+    const x2=tp.x+NW/2,y2=tp.y;
+    const my=(y1+y2)/2;
+    const d=`M${x1} ${y1} C${x1} ${my},${x2} ${my},${x2} ${y2}`;
+    const active=hlL.has(lnk.id);
+    const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d',d);path.setAttribute('fill','none');
+    if(active){
+      path.setAttribute('stroke','#00e5ff');path.setAttribute('stroke-width','2');
+      path.setAttribute('marker-end','url(#a1)');path.setAttribute('filter','url(#gl)');
+      path.setAttribute('stroke-dasharray','5 3');
+      path.style.animation='dash2 .5s linear infinite';
+    }else{
+      path.setAttribute('stroke','rgba(255,255,255,0.07)');path.setAttribute('stroke-width','1.5');
+      path.setAttribute('marker-end','url(#a0)');
+    }
+    svg.appendChild(path);
+
+    // edge label
+    const lx=(x1+x2)/2+10,ly=my;
+    const lt=document.createElementNS('http://www.w3.org/2000/svg','text');
+    lt.setAttribute('x',lx);lt.setAttribute('y',ly);
+    lt.setAttribute('font-family','JetBrains Mono,monospace');lt.setAttribute('font-size','8');
+    lt.setAttribute('fill',active?'rgba(0,229,255,0.6)':'rgba(255,255,255,0.1)');
+    lt.setAttribute('dominant-baseline','middle');
+    lt.textContent=`v${lnk.version}`;
+    svg.appendChild(lt);
+  }
+
+  // nodes
+  for(const [id,node] of Object.entries(SYS.nodes)){
+    const p=pos[id];if(!p)continue;
+    const col=COLORS[node.type];
+    const hlState=hl[id]||'';
+    const isDirty=!!(node.flags&F.Dirty);
+    const isPending=!!(node.flags&F.Pending);
+
+    const g=document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.setAttribute('transform',`translate(${p.x},${p.y})`);
+    g.style.cursor='pointer';
+
+    // state glow ring
+    const glowCol=isDirty?'#f97316':isPending?'#fbbf24':
+                  hlState==='running'?'#34d399':hlState==='active'||hlState==='checking'||hlState==='updating'?col:'';
+    if(glowCol){
+      const gr=document.createElementNS('http://www.w3.org/2000/svg','rect');
+      gr.setAttribute('x',-6);gr.setAttribute('y',-6);
+      gr.setAttribute('width',NW+12);gr.setAttribute('height',NH+12);
+      gr.setAttribute('rx',12);gr.setAttribute('fill','none');
+      gr.setAttribute('stroke',glowCol);gr.setAttribute('stroke-width','1.5');
+      gr.setAttribute('opacity','0.7');gr.setAttribute('filter','url(#gls)');
+      g.appendChild(gr);
+    }
+
+    // main rect
+    const rc=document.createElementNS('http://www.w3.org/2000/svg','rect');
+    rc.setAttribute('width',NW);rc.setAttribute('height',NH);rc.setAttribute('rx',7);
+    rc.setAttribute('fill',`${col}0e`);rc.setAttribute('stroke',col);rc.setAttribute('stroke-width','1.5');
+    if(glowCol)rc.setAttribute('filter','url(#gl)');
+    g.appendChild(rc);
+
+    // type
+    const tt=document.createElementNS('http://www.w3.org/2000/svg','text');
+    tt.setAttribute('x',NW/2);tt.setAttribute('y',13);
+    tt.setAttribute('text-anchor','middle');tt.setAttribute('dominant-baseline','middle');
+    tt.setAttribute('font-family','JetBrains Mono,monospace');tt.setAttribute('font-size','8');
+    tt.setAttribute('fill',col);tt.setAttribute('opacity','0.65');tt.setAttribute('letter-spacing','0.1em');
+    tt.textContent=node.type.toUpperCase();g.appendChild(tt);
+
+    // label
+    const nl=document.createElementNS('http://www.w3.org/2000/svg','text');
+    nl.setAttribute('x',NW/2);nl.setAttribute('y',31);
+    nl.setAttribute('text-anchor','middle');nl.setAttribute('dominant-baseline','middle');
+    nl.setAttribute('font-family','Syne,sans-serif');nl.setAttribute('font-size','12');nl.setAttribute('font-weight','700');
+    nl.setAttribute('fill','#eeeeff');nl.textContent=node.label;g.appendChild(nl);
+
+    // value
+    if(node.value!==null){
+      const vl=document.createElementNS('http://www.w3.org/2000/svg','text');
+      vl.setAttribute('x',NW/2);vl.setAttribute('y',46);
+      vl.setAttribute('text-anchor','middle');vl.setAttribute('dominant-baseline','middle');
+      vl.setAttribute('font-family','JetBrains Mono,monospace');vl.setAttribute('font-size','9');
+      vl.setAttribute('fill',col);vl.setAttribute('opacity','0.75');
+      vl.textContent=`= ${node.value}`;g.appendChild(vl);
+    }
+
+    // flag badges
+    const fnames=flagList(node.flags);
+    let bx=0;
+    for(const fn of fnames){
+      if(fn==='None')continue;
+      const bc=fn==='Dirty'?'#f97316':fn==='Pending'?'#fbbf24':fn==='Mutable'?'#a78bfa':'#00e5ff';
+      const bw=fn.length*5.8+10;
+      const br=document.createElementNS('http://www.w3.org/2000/svg','rect');
+      br.setAttribute('x',bx);br.setAttribute('y',-15);br.setAttribute('width',bw);br.setAttribute('height',13);
+      br.setAttribute('rx',3);br.setAttribute('fill',`${bc}22`);br.setAttribute('stroke',bc);br.setAttribute('stroke-width','0.8');
+      g.appendChild(br);
+      const bt=document.createElementNS('http://www.w3.org/2000/svg','text');
+      bt.setAttribute('x',bx+bw/2);bt.setAttribute('y',-8);
+      bt.setAttribute('text-anchor','middle');bt.setAttribute('dominant-baseline','middle');
+      bt.setAttribute('font-family','JetBrains Mono,monospace');bt.setAttribute('font-size','7');bt.setAttribute('font-weight','700');
+      bt.setAttribute('fill',bc);bt.textContent=fn.toUpperCase();g.appendChild(bt);
+      bx+=bw+4;
+    }
+
+    g.addEventListener('mouseenter',e=>showTT(e,node));
+    g.addEventListener('mousemove',moveTT);
+    g.addEventListener('mouseleave',hideTT);
+    svg.appendChild(g);
+  }
+}
+
+// ═══════════════════════════════════════════
+// LINKED LIST RENDERING
+// ═══════════════════════════════════════════
+let llTab='subs';
+
+function setLLTab(t){
+  llTab=t;
+  document.querySelectorAll('.ll-tab').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+t).classList.add('active');
+  renderLL();
+}
+
+function renderLL(){
+  const el=document.getElementById('llContent');
+  el.innerHTML='';
+  const hlL=SYS.hlLinks||new Set();
+
+  const rows=[];
+
+  if(llTab==='subs'||llTab==='both'){
+    for(const [id,node] of Object.entries(SYS.nodes)){
+      if(node.type==='effect') continue; // effects have no subs
+      rows.push({label:`${node.label}.subs`,subLabel:'who watches me',links:node.subLinks,listType:'subs',nodeId:id,linkTarget:'sub'});
+    }
+  }
+
+  if(llTab==='deps'||llTab==='both'){
+    for(const [id,node] of Object.entries(SYS.nodes)){
+      if(node.type==='signal') continue; // signals have no deps
+      rows.push({label:`${node.label}.deps`,subLabel:'what I read',links:node.depLinks,listType:'deps',nodeId:id,linkTarget:'dep'});
+    }
+  }
+
+  for(const row of rows){
+    const rowEl=document.createElement('div');
+    rowEl.className='ll-row';
+
+    // label
+    const lbl=document.createElement('div');
+    lbl.className='ll-row-label';
+    lbl.innerHTML=`${row.label}<span>${row.subLabel}</span>`;
+    const anyHl=row.links.some(l=>hlL.has(l.id));
+    if(anyHl) lbl.style.color='var(--signal)';
+    rowEl.appendChild(lbl);
+
+    // chain
+    const chain=document.createElement('div');
+    chain.className='ll-chain';
+
+    if(row.links.length===0){
+      const nil=document.createElement('span');
+      nil.className='ll-null';nil.textContent='→ undefined';
+      chain.appendChild(nil);
+    } else {
+      // head pointer
+      const headPtr=document.createElement('div');
+      headPtr.style.cssText='font-size:.5rem;color:var(--signal);margin-right:4px;opacity:.7;';
+      headPtr.textContent='head→';
+      chain.appendChild(headPtr);
+
+      row.links.forEach((lnk,i)=>{
+        const isHL=hlL.has(lnk.id);
+        const targetId=lnk[row.linkTarget];
+        const targetNode=SYS.nodes[targetId];
+        if(!targetNode)return;
+
+        const nodeWrap=document.createElement('div');
+        nodeWrap.className='ll-link-node';
+        nodeWrap.style.position='relative';
+
+        // HEAD badge
+        if(i===0){
+          const hb=document.createElement('div');
+          hb.className='ll-badge badge-head';hb.textContent='HEAD';
+          nodeWrap.appendChild(hb);
+        }
+        // TAIL badge
+        if(i===row.links.length-1){
+          const tb=document.createElement('div');
+          tb.className='ll-badge badge-tail';
+          tb.style.left='auto';tb.style.right='0';
+          tb.textContent='TAIL';
+          nodeWrap.appendChild(tb);
+        }
+
+        // the box
+        const box=document.createElement('div');
+        const typeClass={signal:'sig',computed:'cmp',effect:'eff'}[targetNode.type]||'sig';
+        box.className=`ll-link-box ${typeClass}${isHL?' hl-active':''}`;
+
+        // version label
+        box.innerHTML=`<span>${targetNode.label}</span><span style="opacity:.35;font-size:.45rem;margin-left:3px">v${lnk.version}</span>`;
+
+        // pointer labels
+        const ptrs=document.createElement('div');
+        ptrs.className='ll-ptr-row';
+
+        const prevId=i>0?row.links[i-1][row.linkTarget]:null;
+        const nextId=i<row.links.length-1?row.links[i+1][row.linkTarget]:null;
+
+        // prevDep / prevSub
+        const pLabel=row.listType==='deps'?'prevDep':'prevSub';
+        const nLabel=row.listType==='deps'?'nextDep':'nextSub';
+
+        const prevPill=document.createElement('span');
+        prevPill.className='ll-ptr '+(prevId?'ptr-prev':'ptr-null');
+        prevPill.title=prevId?`${pLabel} → ${SYS.nodes[prevId]?.label||prevId}`:`${pLabel} = undefined`;
+        prevPill.textContent=prevId?`←${SYS.nodes[prevId]?.label||prevId}`:'←null';
+        ptrs.appendChild(prevPill);
+
+        const nextPill=document.createElement('span');
+        nextPill.className='ll-ptr '+(nextId?'ptr-next':'ptr-null');
+        nextPill.title=nextId?`${nLabel} → ${SYS.nodes[nextId]?.label||nextId}`:`${nLabel} = undefined`;
+        nextPill.textContent=nextId?`${SYS.nodes[nextId]?.label||nextId}→`:'null→';
+        ptrs.appendChild(nextPill);
+
+        nodeWrap.appendChild(box);
+        nodeWrap.appendChild(ptrs);
+        chain.appendChild(nodeWrap);
+
+        // connector between nodes
+        if(i<row.links.length-1){
+          const conn=document.createElement('div');
+          conn.className='ll-connector'+(isHL?' hl':'');
+
+          const arrLine=document.createElement('div');
+          arrLine.className='ll-arrow-line';
+          arrLine.textContent='↔';
+
+          const arrLbl=document.createElement('div');
+          arrLbl.className='ll-arrow-label';
+          arrLbl.textContent='next/prev';
+
+          conn.appendChild(arrLine);
+          conn.appendChild(arrLbl);
+          chain.appendChild(conn);
+        }
+      });
+
+      // tail pointer
+      const tailPtr=document.createElement('div');
+      tailPtr.style.cssText='font-size:.5rem;color:var(--pending);margin-left:4px;opacity:.7;';
+      tailPtr.textContent='←tail';
+      chain.appendChild(tailPtr);
+    }
+
+    rowEl.appendChild(chain);
+    el.appendChild(rowEl);
+  }
+
+  // show unlink explanation when in unlink phase
+  if(document.getElementById('phaseBadge').textContent==='UNLINK'){
+    const hint=document.createElement('div');
+    hint.style.cssText='margin-top:10px;padding:8px 10px;border:1px dashed rgba(251,113,133,.3);border-radius:4px;font-size:.55rem;line-height:1.8;color:rgba(251,113,133,.8);';
+    hint.innerHTML=`<b style="color:var(--effect);display:block;margin-bottom:3px">unlink() pointer rewiring:</b>
+      nextDep.prevDep = prevDep &nbsp;&nbsp; (skip over removed node)<br>
+      prevDep.nextDep = nextDep &nbsp;&nbsp; (close the gap)<br>
+      nextSub.prevSub = prevSub &nbsp;&nbsp; (same for subs list)<br>
+      prevSub.nextSub = nextSub<br>
+      <span style="color:var(--muted2)">if dep.subs === undefined → unwatched(dep)</span>`;
+    el.appendChild(hint);
+  }
+}
+
+// ═══════════════════════════════════════════
+// STATE TABLE
+// ═══════════════════════════════════════════
+function renderStateTable(){
+  const el=document.getElementById('stateTable');
+  el.innerHTML='';
+  for(const [id,n] of Object.entries(SYS.nodes)){
+    const row=document.createElement('div');
+    row.className='st-row';
+    const flags=flagList(n.flags);
+    let valHtml='';
+    if(n.type==='signal'){
+      valHtml=`<input type="number" style="width:46px;font-size:.55rem;padding:.15rem .3rem" value="${n.value??0}"
+        onchange="updateSignalVal('${id}',this.value)">`;
+    }else{
+      valHtml=`<span class="st-val">${n.value!==null?n.value:'—'}</span>`;
+    }
+    row.innerHTML=`<span class="st-name">${n.label}</span>${valHtml}${flags.map(f=>`<span class="fpill fp-${f.toLowerCase()}">${f}</span>`).join('')}`;
+    el.appendChild(row);
+  }
+}
+
+function updateSignalVal(id,val){
+  const v=parseFloat(val);
+  const n=SYS.nodes[id];
+  if(!isNaN(v)&&v!==n.value){
+    n.pendingValue=v;
+    document.getElementById('stepDesc').textContent=`Signal ${n.label} queued: ${n.value} → ${v}. Press ▶ Run to start propagation.`;
+    document.getElementById('btnRun').style.boxShadow='0 0 12px rgba(0,229,255,.4)';
+  }
+}
+
+// ═══════════════════════════════════════════
+// NODE LIST
+// ═══════════════════════════════════════════
+function renderNodeList(){
+  const el=document.getElementById('nodeList');
+  el.innerHTML='';
+  for(const [id,n] of Object.entries(SYS.nodes)){
+    const item=document.createElement('div');
+    item.className='nl-item';
+    item.innerHTML=`
+      <div class="nl-dot" style="background:${COLORS[n.type]}"></div>
+      <span class="nl-name" style="color:${COLORS[n.type]}">${n.label}</span>
+      <span style="color:var(--muted2);font-size:.5rem">${n.type}</span>
+      ${n.expr?`<span style="color:var(--muted2);font-size:.48rem;font-style:italic">${n.expr}</span>`:''}
+      <button class="btn-del" onclick="deleteNode('${id}')">✕</button>
+    `;
+    el.appendChild(item);
+  }
+}
+
+function deleteNode(id){
+  // remove all links involving this node
+  const toRemove=SYS.links.filter(l=>l.dep===id||l.sub===id);
+  for(const lnk of toRemove) removeLink(lnk.dep,lnk.sub);
+  delete SYS.nodes[id];
+  refreshAll();
+}
+
+// ═══════════════════════════════════════════
+// TOOLTIP
+// ═══════════════════════════════════════════
+function showTT(e,node){
+  const t=document.getElementById('tt');
+  t.innerHTML=`<strong>${node.label}</strong>
+type: ${node.type}<br>
+value: ${node.value??'n/a'}<br>
+flags: ${flagList(node.flags).join(', ')}<br>
+deps: [${node.depLinks.map(l=>SYS.nodes[l.dep]?.label||l.dep).join(', ')||'—'}]<br>
+subs: [${node.subLinks.map(l=>SYS.nodes[l.sub]?.label||l.sub).join(', ')||'—'}]<br>
+${node.expr?`expr: ${node.expr}`:''}`;
+  t.classList.add('show');
+  moveTT(e);
+}
+function moveTT(e){const t=document.getElementById('tt');t.style.left=(e.clientX+14)+'px';t.style.top=(e.clientY+14)+'px';}
+function hideTT(){document.getElementById('tt').classList.remove('show');}
+
+// ═══════════════════════════════════════════
+// REFRESH ALL
+// ═══════════════════════════════════════════
+function refreshAll(){
+  renderGraph();
+  renderLL();
+  renderStateTable();
+  renderNodeList();
+  renderNbForm();
+}
+
+// ═══════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════
+window.addEventListener('load',()=>{
+  initDefault();
+  refreshAll();
+  window.addEventListener('resize',()=>renderGraph());
+});
+</script>
+</body>
+</html>
